@@ -365,6 +365,7 @@ class Client
      * @param array{bool, bool}|null $capabilities
      *
      * @throws \pdeans\Miva\Api\Exceptions\MissingRequiredValueException
+     * @throws \pdeans\Miva\Api\Exceptions\InvalidValueException
      */
     protected function validateOptions(array $options, ?array $capabilities = null): void
     {
@@ -385,6 +386,12 @@ class Client
                     sprintf('Missing required option "%s".', $option)
                 );
             }
+        }
+
+        if (! $hasSshAuth && ! is_string($options['private_key'])) {
+            throw new InvalidValueException(
+                'The "private_key" option must be a string. Pass an empty string to send unsigned requests.'
+            );
         }
     }
 
@@ -419,9 +426,7 @@ class Client
 
         $this->binaryEncoding = $encoding === 'json' ? null : $encoding;
 
-        if ($encoding !== 'json') {
-            $this->options['binary_encoding'] = $encoding;
-        }
+        $this->options['binary_encoding'] = $encoding;
 
         return $this;
     }
@@ -564,6 +569,12 @@ class Client
     public function __call(string $method, array $arguments): static
     {
         if (class_exists(FunctionBuilder::class) && in_array($method, get_class_methods(FunctionBuilder::class))) {
+            if ($this->requestBuilder->function === null) {
+                throw new InvalidMethodCallException(
+                    sprintf('Call func() to start an API function before calling "%s".', $method)
+                );
+            }
+
             $this->requestBuilder->function->{$method}(...$arguments);
 
             return $this;
