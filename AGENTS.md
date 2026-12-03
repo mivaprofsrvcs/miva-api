@@ -9,7 +9,7 @@ These guidelines define how agent models (Codex or otherwise) should interact wi
 This repository is a modern PHP package built for interacting with the **Miva JSON API**. The project uses:
 
 * **PHP**: 8.3+
-* **Guzzle**: 7.10.0+
+* **Guzzle**: 7.15.2+ or 8.0.1+
 * **Pest**: 4+
 * **PHPStan**: Level 8
 * **Laravel Pint**: PSR mode, executed with `--test`

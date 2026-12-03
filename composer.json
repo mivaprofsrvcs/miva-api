@@ -17,7 +17,7 @@
     "require": {
         "php": "^8.3",
         "ext-json": "*",
-        "guzzlehttp/guzzle": "^7.10"
+        "guzzlehttp/guzzle": "^7.15.2 || ^8.0.1"
     },
     "require-dev": {
         "laravel/pint": "^1.26",
