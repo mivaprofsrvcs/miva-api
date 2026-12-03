@@ -64,7 +64,7 @@ class FakeGuzzleClient implements ClientInterface
         return Create::promiseFor($this->response);
     }
 
-    public function getConfig(?string $option = null)
+    public function getConfig(?string $option = null): mixed
     {
         return null;
     }

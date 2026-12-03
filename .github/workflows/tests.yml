@@ -9,6 +9,14 @@ jobs:
   tests:
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        php: [ '8.3', '8.4', '8.5' ]
+        dependencies: [ lowest, highest ]
+
+    name: PHP ${{ matrix.php }} - ${{ matrix.dependencies }} dependencies
+
     env:
       MIVA_API_URL: ${{ secrets.MIVA_API_URL }}
       MIVA_API_STORE_CODE: ${{ secrets.MIVA_API_STORE_CODE }}
@@ -24,7 +32,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php }}
           coverage: none
           tools: composer
           extensions: mbstring
@@ -37,12 +45,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          key: ${{ runner.os }}-php-${{ matrix.php }}-${{ matrix.dependencies }}-composer-${{ hashFiles('composer.json') }}
           restore-keys: |
-            ${{ runner.os }}-composer-
+            ${{ runner.os }}-php-${{ matrix.php }}-${{ matrix.dependencies }}-composer-
 
-      - name: Install dependencies
-        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Install lowest dependencies
+        if: matrix.dependencies == 'lowest'
+        run: composer update --prefer-lowest --prefer-stable --no-interaction --no-progress --prefer-dist
+
+      - name: Install highest dependencies
+        if: matrix.dependencies == 'highest'
+        run: composer update --prefer-stable --no-interaction --no-progress --prefer-dist
+
+      - name: Show Guzzle version
+        run: composer show guzzlehttp/guzzle | grep -E '^versions'
 
       - name: Run Pest
         run: vendor/bin/pest
@@ -51,4 +67,5 @@ jobs:
         run: vendor/bin/phpstan analyse --memory-limit=512M
 
       - name: Run Pint
+        if: matrix.php == '8.3' && matrix.dependencies == 'highest'
         run: vendor/bin/pint --test

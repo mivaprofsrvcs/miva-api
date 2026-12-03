@@ -22,7 +22,7 @@ namespace pdeans\Miva\Api;
 
 use JsonException;
 use pdeans\Miva\Api\Exceptions\InvalidValueException;
-use pdeans\Miva\Api\Exceptions\JsonSerializeException;
+use pdeans\Miva\Api\Exceptions\UnexpectedResponseException;
 use pdeans\Miva\Api\Response\ErrorBag;
 use pdeans\Miva\Api\Response\Error;
 
@@ -114,6 +114,7 @@ class Response
      * @param array<string, array<int, string>> $headers
      *
      * @throws \pdeans\Miva\Api\Exceptions\InvalidValueException
+     * @throws \pdeans\Miva\Api\Exceptions\UnexpectedResponseException
      */
     public function __construct(
         array $requestFunctionsList,
@@ -324,14 +325,26 @@ class Response
     /**
      * Parse the raw API response and set the response data.
      *
-     * @throws \pdeans\Miva\Api\Exceptions\JsonSerializeException
+     * @throws \pdeans\Miva\Api\Exceptions\UnexpectedResponseException
      */
     protected function parseResponseBody(string $responseBody): void
     {
         try {
             $response = json_decode(json: $responseBody, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new JsonSerializeException($exception->getMessage());
+            $contentType = implode(', ', $this->getHeader('content-type'));
+
+            throw new UnexpectedResponseException(
+                sprintf(
+                    'The Miva API returned a response that is not valid JSON (HTTP %d%s): %s.',
+                    $this->statusCode,
+                    $contentType === '' ? '' : ', ' . $contentType,
+                    $exception->getMessage()
+                ),
+                $this->statusCode,
+                $contentType,
+                $exception
+            );
         }
 
         if (is_object($response)) {

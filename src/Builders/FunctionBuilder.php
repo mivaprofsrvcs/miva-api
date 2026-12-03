@@ -240,11 +240,23 @@ class FunctionBuilder implements BuilderInterface
     /**
      * Set additional function input parameters.
      *
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
+     *
+     * @throws \pdeans\Miva\Api\Exceptions\InvalidValueException
      */
     public function params(array $parameters): static
     {
-        $this->parameterList = $parameters;
+        $parameterList = [];
+
+        foreach ($parameters as $name => $value) {
+            if (! is_string($name) || $name === '') {
+                throw new InvalidValueException('Function parameter names must be non-empty strings.');
+            }
+
+            $parameterList[$name] = $value;
+        }
+
+        $this->parameterList = $parameterList;
 
         return $this;
     }

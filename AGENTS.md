@@ -9,7 +9,7 @@ These guidelines define how agent models (Codex or otherwise) should interact wi
 This repository is a modern PHP package built for interacting with the **Miva JSON API**. The project uses:
 
 * **PHP**: 8.3+
-* **Guzzle**: 7.10.0+
+* **Guzzle**: 7.15.2+ or 8.0.1+
 * **Pest**: 4+
 * **PHPStan**: Level 8
 * **Laravel Pint**: PSR mode, executed with `--test`
@@ -118,11 +118,11 @@ Agents modifying or creating code must ensure:
 
 ### CI
 
-* Agents should assume CI runs:
+* Agents should assume CI runs, on PHP 8.3, 8.4, and 8.5 with both lowest (Guzzle 7) and highest (Guzzle 8) dependencies:
 
   * `composer test`
   * `composer phpstan`
-  * `composer pint:test`
+  * `composer pint`
 * Agents must not output CI workflow files unless requested.
 
 ---

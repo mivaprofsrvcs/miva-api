@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use pdeans\Miva\Api\Builders\FunctionBuilder;
 use pdeans\Miva\Api\Client;
+use pdeans\Miva\Api\Exceptions\InvalidMethodCallException;
+use pdeans\Miva\Api\Exceptions\InvalidValueException;
+use pdeans\Miva\Api\Exceptions\JsonSerializeException;
 use pdeans\Miva\Api\Exceptions\MissingRequiredValueException;
+use pdeans\Miva\Api\Exceptions\UnexpectedResponseException;
 use pdeans\Miva\Api\Auth;
 use pdeans\Miva\Api\Response as ApiResponse;
 use pdeans\Miva\Api\SshAuth;
@@ -246,4 +251,112 @@ it('proxies function builder fluent methods through the client', function (): vo
     expect($payload['Filter'][2]['value'])->toBe(['Code', 'Name']);
     expect($payload['Custom'])->toBe('Value');
     expect($payload['Passphrase'])->toBe('abc123');
+});
+
+it('rejects a non-string private key for token auth', function (): void {
+    expect(fn () => new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => null,
+    ]))->toThrow(InvalidValueException::class, 'The "private_key" option must be a string.');
+});
+
+it('ignores a null token private key when ssh auth is configured', function (): void {
+    $guzzleMock = new FakeGuzzleClient();
+
+    $client = new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => null,
+        'ssh_auth' => [
+            'username' => 'ssh-user',
+            'private_key' => TestKeys::sshPrivateKey(),
+        ],
+        'http_client' => $guzzleMock,
+        'timestamp' => false,
+    ]);
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+    $client->send(true);
+
+    $headers = $guzzleMock->captured?->getHeaders() ?? [];
+
+    expect($headers[SshAuth::AUTH_HEADER_NAME][0] ?? '')->toStartWith('SSH-RSA-SHA2-256 ');
+});
+
+it('throws a library exception when a builder method is called before func', function (): void {
+    $client = new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => 'key',
+        'http_client' => new FakeGuzzleClient(),
+    ]);
+
+    expect(fn () => $client->count(1))
+        ->toThrow(InvalidMethodCallException::class, 'Call func() to start an API function before calling "count".');
+});
+
+it('rejects function parameters without string names', function (): void {
+    $function = new FunctionBuilder('ProductList_Load_Query');
+
+    expect(fn () => $function->params(['value']))
+        ->toThrow(InvalidValueException::class, 'Function parameter names must be non-empty strings.');
+    expect(fn () => $function->params(['' => 'value']))
+        ->toThrow(InvalidValueException::class);
+
+    $function->params(['Custom_Field' => 'value']);
+
+    expect($function->parameterList)->toBe(['Custom_Field' => 'value']);
+});
+
+it('reports the current binary encoding after switching back to json', function (): void {
+    $guzzleMock = new FakeGuzzleClient();
+
+    $client = new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => 'key',
+        'http_client' => $guzzleMock,
+        'timestamp' => false,
+    ]);
+
+    $client->setBinaryEncoding('base64')->setBinaryEncoding('json');
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+    $client->send(true);
+
+    $headers = $guzzleMock->captured?->getHeaders() ?? [];
+
+    expect($client->getOptions()['binary_encoding'])->toBe('json');
+    expect($headers)->not->toHaveKey('X-Miva-API-Binary-Encoding');
+});
+
+it('throws with the http status when the api returns a non-json body', function (): void {
+    $htmlBody = '<!DOCTYPE html><title>404 Not Found</title>';
+
+    $client = new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => 'key',
+        'http_client' => new FakeGuzzleClient(new GuzzleResponse(404, ['Content-Type' => 'text/html'], $htmlBody)),
+        'timestamp' => false,
+    ]);
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+
+    expect(fn () => $client->send())
+        ->toThrow(UnexpectedResponseException::class, 'not valid JSON (HTTP 404, text/html)');
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+
+    expect(fn () => $client->send())->toThrow(JsonSerializeException::class);
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+
+    expect($client->send(true))->toBe($htmlBody);
 });
