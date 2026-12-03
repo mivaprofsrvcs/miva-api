@@ -118,11 +118,11 @@ Agents modifying or creating code must ensure:
 
 ### CI
 
-* Agents should assume CI runs:
+* Agents should assume CI runs, on PHP 8.3, 8.4, and 8.5 with both lowest (Guzzle 7) and highest (Guzzle 8) dependencies:
 
   * `composer test`
   * `composer phpstan`
-  * `composer pint:test`
+  * `composer pint`
 * Agents must not output CI workflow files unless requested.
 
 ---

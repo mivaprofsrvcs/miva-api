@@ -21,6 +21,7 @@ PHP library for interacting with the Miva JSON API.
 - [Installation](#installation)
 - [Configuring the API Client](#configuring-the-api-client)
     * [Client Configuration Options](#client-configuration-options)
+    * [HTTP Client Options](#http-client-options)
 - [Authentication](#authentication)
 - [JSON Request Format](#json-request-format)
 - [Function Builder](#function-builder)
@@ -39,6 +40,7 @@ PHP library for interacting with the Miva JSON API.
 - [API Responses](#api-responses)
     - [Checking For Request Errors](#checking-for-request-errors)
     - [Response Body](#response-body)
+    - [Partial Responses](#partial-responses)
 - [Helpers](#helpers)
     * [Troubleshooting API Requests And Responses](#troubleshooting-api-requests-and-responses)
     * [Further Reading](#further-reading)
@@ -68,7 +70,7 @@ Key | Required | Type | Description
 url | **Yes** | string | The API endpoint URL.
 store_code | **Yes** | string | The Miva store code.
 access_token | **Yes** | string | The API access token.
-private_key | **Yes** | string | The API signature key. **Hint:** If omitting signature validation, pass in an `''` empty string literal value.
+private_key | **Yes** | string | The API signature key. **Hint:** If omitting signature validation, pass in an `''` empty string literal value. A non-string value such as `null` throws an `InvalidValueException` when token authentication is used.
 hmac | No | string | HMAC signature type. Defaults to `sha256`. Valid types are `sha256`, `sha1`, or `''` (blank string literal to disable HMAC; header becomes `MIVA <token>`).
 timestamp | No | boolean | Enable/disable API request timestamp validation. Defaults to true (Enabled).
 timeout | No | int | Override default 60s Miva request timeout. Sends `X-Miva-API-Timeout` header.
@@ -108,6 +110,34 @@ $api = new Client([
     ],
 ]);
 ```
+
+### HTTP Client Options
+
+The library supports Guzzle 7.15.2+ and 8.0.1+. Options in `http_client` are passed to the Guzzle client as its defaults.
+
+The `timeout` client option only sets Miva's server-side `X-Miva-API-Timeout` header. Guzzle itself waits indefinitely by default, so set Guzzle's `timeout` (and optionally `connect_timeout`) in `http_client` to limit how long PHP waits for a response. Use a value higher than the Miva timeout so Miva's own timeout is reached first:
+
+```php
+$api = new Client([
+    'url'          => 'https://www.domain.com/mm5/json.mvc',
+    'store_code'   => 'PS',
+    'access_token' => '0f90f77b58ca98836eba3d50f526f523',
+    'private_key'  => 'private-key',
+    'timeout'      => 100,
+    'http_client'  => [
+        'timeout'         => 120,
+        'connect_timeout' => 10,
+    ],
+]);
+```
+
+If you use Guzzle 8, note the following changes from Guzzle 7:
+
+- Request option values are type-checked. For example, `verify` must be a boolean or a string path, and `timeout` must be an integer or float. Invalid values throw `GuzzleHttp\Exception\InvalidArgumentException`.
+- HTTPS requests require TLS 1.2 or newer by default.
+- The cURL connect timeout defaults to 60 seconds instead of 300.
+
+See the [Guzzle 8 upgrade guide](https://github.com/guzzle/guzzle/blob/8.6/UPGRADING.md) for the full list.
 
 ## Authentication
 
@@ -428,7 +458,7 @@ By default, API responses will return a `pdeans\Miva\Api\Response` class instanc
 
 ### Checking For Request Errors
 
-Use `hasErrors()` to check for any errors across functions/iterations/operations. The `errors()` method returns an `ErrorBag` with helpers such as `all()`, `messages()`, and `forField('Field_Name')`. `successful()` indicates if any result succeeded; `failed()` is the inverse. Mixed success/failure responses (e.g., operations with some errors) will still report `successful()` true but `hasErrors()` true.
+Use `hasErrors()` to check for any errors across functions/iterations/operations. The `errors()` method returns an `ErrorBag` with helpers such as `all()`, `messages()`, and `forField('Field_Name')`. `successful()` indicates if any result succeeded; `failed()` is the inverse. Mixed success/failure responses (e.g., operations with some errors) will still report `successful()` true but `hasErrors()` true, so check `hasErrors()` before treating a multi-call request as fully successful.
 
 ```php
 $response = $api->func('ProductList_Load_Query')->add()->send();
@@ -506,6 +536,32 @@ var_dump($response->getData('ProductList_Load_Query'));
 var_dump($response->getData('ProductList_Load_Query', 2));
 ```
 
+### Partial Responses
+
+A multi-call request can return before every operation has run. The response then has a `206` status, `isPartial()` returns `true`, and `getContentRange()` returns the parsed `Content-Range` header as `['completed_operations' => int, 'total_operations' => int|null]`, or `null` when the header is missing.
+
+To request the remaining operations, add the same functions again, set the starting operation with `setOperationsRange()`, and send. The range applies to every later request until you call `clearOperationsRange()`:
+
+```php
+$response = $api->send();
+
+if ($response->isPartial()) {
+    $range = $response->getContentRange();
+
+    // Add the same functions again, then request the operations after the completed ones
+    $api->func('ProductList_Load_Query')->add();
+    $api->func('CategoryList_Load_Query')->add();
+
+    $api->setOperationsRange($range['completed_operations'] + 1);
+
+    $remaining = $api->send();
+
+    $api->clearOperationsRange();
+}
+```
+
+The `range` client option sets the same `Range` header from configuration.
+
 ## Helpers
 
 This section covers library helper methods.
@@ -526,6 +582,18 @@ echo $api->getPreviousRequest()->getHeader('X-Miva-API-Authorization')[0];
 // Output the response HTTP status line
 $prevResponse = $api->getPreviousResponse();
 echo $prevResponse->getStatusCode(), ' ', $prevResponse->getReasonPhrase();
+```
+
+If the API returns a body that isn't JSON, such as an HTML error page from a wrong URL or a proxy, `send()` throws a `pdeans\Miva\Api\Exceptions\UnexpectedResponseException`. It extends `JsonSerializeException`, and its `getStatusCode()` and `getContentType()` methods report what came back. `send(true)` returns the raw body without parsing it:
+
+```php
+use pdeans\Miva\Api\Exceptions\UnexpectedResponseException;
+
+try {
+    $response = $api->send();
+} catch (UnexpectedResponseException $exception) {
+    echo $exception->getStatusCode(), ' ', $exception->getContentType();
+}
 ```
 
 Furthermore, the `getUrl`, `getHeaders`, and `getFunctionList` methods may be used to inspect and troubleshoot requests before they are sent off to the API:
