@@ -1,6 +1,6 @@
 # Release Notes
 
-## [Unreleased](https://github.com/mivaprofsrvcs/miva-api/compare/v3.0.0...HEAD)
+## [v3.1.0](https://github.com/mivaprofsrvcs/miva-api/compare/v3.0.0...v3.1.0) - 2026-12-03
 - Added support for Guzzle 8: `guzzlehttp/guzzle` now accepts `^7.15.2 || ^8.0.1`.
 - Raised the minimum Guzzle versions to 7.15.2 and 8.0.1, the first releases not affected by Guzzle's 2026 security advisories.
 - Guzzle 8 validates the request options passed through `http_client` and requires string header values; review the [Guzzle 8 upgrade guide](https://github.com/guzzle/guzzle/blob/8.6/UPGRADING.md) if you pass custom Guzzle options.
