@@ -1,5 +1,8 @@
 # Release Notes
 
+## [v3.1.1](https://github.com/mivaprofsrvcs/miva-api/compare/v3.1.0...v3.1.1) - 2026-12-03
+- Fixed queued API functions surviving a failed request. `send()` now clears the function list even when the request throws, such as on a connection error, so the functions are not resent with the next request on the same client. To retry a failed request, add its functions again.
+
 ## [v3.1.0](https://github.com/mivaprofsrvcs/miva-api/compare/v3.0.0...v3.1.0) - 2026-12-03
 - Added support for Guzzle 8: `guzzlehttp/guzzle` now accepts `^7.15.2 || ^8.0.1`.
 - Raised the minimum Guzzle versions to 7.15.2 and 8.0.1, the first releases not affected by Guzzle's 2026 security advisories.
