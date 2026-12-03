@@ -424,6 +424,8 @@ $api->addHeaders([
 
 The `send` method will issue an API request, and return the results in the library's `Response` object. If you wish to bypass this object and return the raw JSON response from the API, pass a `true` value as the first argument for the `send` method.
 
+The function list is cleared after every `send`, including when the request throws an exception, such as a connection error. To retry a failed request, add its functions again before calling `send`.
+
 Example requests:
 
 ```php

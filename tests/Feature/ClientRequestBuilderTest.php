@@ -16,6 +16,11 @@ use Tests\Support\TestKeys;
 use Tests\Support\FakeGuzzleClient;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use GuzzleHttp\Psr7\Response as GuzzleResponse;
 
 it('builds iterations for a single function request', function (): void {
@@ -359,4 +364,38 @@ it('throws with the http status when the api returns a non-json body', function 
     $client->func('ProductList_Load_Query')->count(1)->add();
 
     expect($client->send(true))->toBe($htmlBody);
+});
+
+it('clears queued functions when a request fails so they are not resent', function (): void {
+    $history = [];
+    $handler = HandlerStack::create(new MockHandler([
+        new ConnectException('Connection refused', new GuzzleRequest('POST', 'https://example.test/mm5/json.mvc')),
+        new GuzzleResponse(200, [], '{"success":1,"data":{}}'),
+    ]));
+    $handler->push(Middleware::history($history));
+
+    $client = new Client([
+        'url' => 'https://example.test/mm5/json.mvc',
+        'store_code' => 'PS',
+        'access_token' => 'token',
+        'private_key' => 'key',
+        'http_client' => ['handler' => $handler],
+        'timestamp' => false,
+    ]);
+
+    $client->func('Product_Insert')->add();
+
+    expect(fn () => $client->send())->toThrow(ConnectException::class);
+    expect($client->getFunctionList())->toBe([]);
+
+    $client->func('ProductList_Load_Query')->count(1)->add();
+    $client->send(true);
+
+    $lastRequest = end($history)['request'] ?? null;
+    assert($lastRequest instanceof RequestInterface);
+
+    $body = (string) $lastRequest->getBody();
+
+    expect($body)->toContain('ProductList_Load_Query');
+    expect($body)->not->toContain('Product_Insert');
 });
