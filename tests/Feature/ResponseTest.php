@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use pdeans\Miva\Api\Exceptions\JsonSerializeException;
+use pdeans\Miva\Api\Exceptions\UnexpectedResponseException;
 use pdeans\Miva\Api\Response;
 
 it('parses a successful list load query response', function (): void {
@@ -135,4 +137,32 @@ it('parses content range header from partial responses', function (): void {
         'completed_operations' => 3,
         'total_operations' => 5,
     ]);
+});
+
+it('keeps the http status and content type when the body is not json', function (): void {
+    $exception = null;
+
+    try {
+        new Response(
+            ['ProductList_Load_Query'],
+            '<!DOCTYPE html><title>502 Bad Gateway</title>',
+            502,
+            ['Content-Type' => ['text/html; charset=UTF-8']]
+        );
+    } catch (UnexpectedResponseException $caught) {
+        $exception = $caught;
+    }
+
+    expect($exception)->toBeInstanceOf(JsonSerializeException::class);
+    assert($exception instanceof UnexpectedResponseException);
+
+    expect($exception->getStatusCode())->toBe(502);
+    expect($exception->getContentType())->toBe('text/html; charset=UTF-8');
+    expect($exception->getPrevious())->toBeInstanceOf(JsonException::class);
+    expect($exception->getMessage())->toContain('(HTTP 502, text/html; charset=UTF-8)');
+});
+
+it('reports an empty response body as not valid json', function (): void {
+    expect(fn () => new Response(['ProductList_Load_Query'], ''))
+        ->toThrow(UnexpectedResponseException::class, 'not valid JSON (HTTP 200)');
 });
