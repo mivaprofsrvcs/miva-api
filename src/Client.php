@@ -317,13 +317,15 @@ class Client
         $request->setBinaryEncoding($this->binaryEncoding);
         $request->setRangeHeader($this->rangeHeader);
 
-        $response = $request->sendRequest($this->getUrl(), $this->auth, $this->getHeaders());
-
         // Save the function list names before clearing the request builder
         $functionList = $this->getFunctionList();
 
-        // Refresh request builder
-        $this->refreshRequestBuilder();
+        try {
+            $response = $request->sendRequest($this->getUrl(), $this->auth, $this->getHeaders());
+        } finally {
+            // Refresh the request builder, including when the request throws
+            $this->refreshRequestBuilder();
+        }
 
         $responseBody = (string) $response->getBody();
 
